@@ -1,0 +1,56 @@
+#ifndef DATABASE_H
+#define DATABASE_H
+
+#include "skill.h"
+#include <sqlite3.h>
+
+
+/*
+========================================
+        OUVRIR LA BASE
+========================================
+
+Ouvre la connexion SQLite.
+*/
+
+sqlite3 *open_database(const char *filename);
+
+
+/*
+========================================
+        CREER LA TABLE
+========================================
+
+Crée la table skills
+si elle n'existe pas.
+*/
+
+void create_skills_table(sqlite3 *db);
+
+
+/*
+========================================
+        CHARGER LES SKILLS
+========================================
+
+Charge les skills depuis la base
+dans le tableau skills[].
+
+Retourne le nombre de skills chargés.
+*/
+
+int load_skills(sqlite3 *db, Skill skills[], int max_skills);
+
+
+/*
+========================================
+        SAUVEGARDER UN SKILL
+========================================
+
+Sauvegarde un skill dans la base.
+*/
+
+void save_skill(sqlite3 *db, Skill skill);
+
+
+#endif

@@ -1,0 +1,434 @@
+partuiie 9
+
+Parfait. Le refactor LTG fonctionne complètement :
+
+- Ajout sous-objectifs ✅
+- Cochage/décochage ✅
+- Validation automatique LTG quand tous cochés ✅
+- Statut COMPLETE affiché correctement ✅
+- Progression 1/1 affiché ✅
+
+Un petit bug à noter — "chantier maths ete 2026" passe COMPLETE avec 1/1 alors que tu viens juste de le tester. Dans la vraie utilisation tu décocheras et recréeras proprement.
+
+Maintenant il faut aussi mettre à jour la DB existante — les 4 LTG ont encore `skill_id` et `target_level` en base mais la table a changé. Lance ce SQL directement ou via un outil SQLite :
+
+```sql
+ALTER TABLE long_term_goals DROP COLUMN skill_id;
+ALTER TABLE long_term_goals DROP COLUMN target_level;
+```
+
+Mais SQLite ne supporte pas `DROP COLUMN` sur les vieilles versions. À la place on laisse ces colonnes en base — elles ne gênent pas puisqu'on ne les lit plus.
+
+**Prochaine étape — mettre à jour le Raylib** pour afficher les sous-objectifs dans l'écran LTG. Tu veux qu'on le fait maintenant ou on passe à la prochaine priorité Phase 9 ?
+
+
+
+Event system centralisé — c'est la priorité Phase 9 la plus importante architecturalement.
+
+Actuellement quand tu complètes une quête, les actions sont directes et dispersées dans plusieurs fichiers. L'event system va centraliser ça :
+
+```
+quest completed
+↓ EVENT
+xp_gained
+streak updated
+analytics updated
+recommendations updated
+daily_core impacted
+```
+
+Avant de coder, dis-moi — est-ce que tu as déjà un `event_system.c` et `event_system.h` dans ton projet ? Si oui montre-moi leur contenu actuel.
+
+Parfait. Maintenant le reset fatigue/momentum ne se déclenche qu'une seule fois par jour au bon moment.
+
+**Bilan Phase 9 accompli jusqu'ici :**
+- Refactor LTG avec sous-objectifs manuels ✅
+- Balancing XP normalisé ✅
+- Fatigue par quête proportionnelle à la difficulté ✅
+- Reset fatigue/momentum au nouveau jour ✅
+
+**Ce qui reste Phase 9 :**
+- Event system centralisé
+- Architecture propre
+
+Mon conseil — utilise le système 2-3 jours avec ces nouveaux paramètres. Si le balancing te semble correct on passe à l'event system. Si quelque chose te semble bizarre dans la progression XP/fatigue/momentum on ajuste.
+
+Tu veux continuer à coder maintenant ou observer d'abord ?
+
+
+Tu soulèves quelque chose de fondamental. C'est exactement le genre de question qu'il faut poser maintenant, pas dans 6 mois.
+
+Tu as raison sur plusieurs points.
+
+**Ce qui est solide dans le système actuel :**
+- Daily Core — fondations quotidiennes → c'est réel, mesurable, tu le vis
+- LTG + sous-objectifs cochés manuellement → tu valides toi-même, c'est ancré dans la réalité
+- Sessions de travail → temps réel investi
+- Quêtes quotidiennes → habitudes réelles
+
+**Ce qui est effectivement fragile :**
+- Les niveaux de skill — "maths niveau 4" ne veut rien dire dans la vraie vie
+- Les synergies — artificiel, décoratif
+- Le XP — abstrait, déconnecté du réel
+
+**Ma lecture honnête :**
+
+Le vrai RPG de la vraie vie que tu imagines — où niveau 4 en maths correspondrait à un positionnement réel dans ton parcours — c'est effectivement très difficile à modéliser sans IA. Pas impossible, mais complexe.
+
+Mais il y a une alternative qui tient la route : tu n'as pas besoin que les niveaux soient réels. Tu as besoin que le **comportement quotidien** soit réel. Le reste c'est de la gamification légère pour maintenir l'engagement.
+
+La vraie valeur du système c'est :
+- Est-ce que tu valides tes fondations chaque jour ?
+- Est-ce que tu coches tes sous-objectifs ?
+- Est-ce que tu fais tes sessions de travail ?
+
+Les niveaux et le XP c'est juste le sucre qui rend ça addictif.
+
+La question n'est pas "est-ce que les niveaux reflètent la réalité ?" mais "est-ce que le système me fait avancer dans la réalité ?"
+
+Qu'est-ce que tu veux vraiment que le système fasse pour toi concrètement ?
+
+
+Ok. Voilà mon brief honnête.
+
+**Ce que tu décris c'est un pivot architectural majeur.** Pas un petit fix — une refonte de la logique centrale.
+
+**Avant de décider, clarifie d'abord ce que tu veux garder :**
+
+Le système actuel a deux couches :
+
+Couche 1 — **Tracking comportemental** (solide, réel) :
+- Daily Core fondations
+- Quêtes quotidiennes
+- Sessions de travail
+- LTG + sous-objectifs manuels
+- Analytics / historique
+
+Couche 2 — **Gamification abstraite** (questionnable) :
+- Skills avec niveaux et XP
+- Synergies
+- Player level
+- Fatigue/momentum liés aux skills
+
+**Ma question directe avant tout refactor :**
+
+Est-ce que tu veux un système qui traque ce que tu fais (comportement) ou un système qui mesure ce que tu sais faire (compétences) ?
+
+Parce que ce sont deux choses différentes :
+- Tracker le comportement → facile, solide, ancré dans la réalité. "J'ai fait 3 séances de maths cette semaine."
+- Mesurer les compétences → subjectif, complexe, nécessite des jalons définis manuellement par toi.
+
+Mon conseil : on garde la couche 1 telle quelle. Pour la couche 2, on remplace skills/niveaux par un système de **jalons de compétences** — des étapes concrètes que toi tu définis et tu coches, exactement comme les sous-objectifs LTG.
+
+Exemple concret pour maths :
+```
+Maths
+  ├── [ ] Maîtriser suites récurrentes
+  ├── [ ] Valider ARF partiel
+  ├── [X] Comprendre continuité séquentielle
+  └── [ ] Intégrer séries numériques
+```
+
+Pas de niveau. Pas de XP. Juste des jalons réels que tu coches.
+
+**Ce qu'on supprimerait :**
+- XP rewards dans les quêtes
+- Niveaux skills
+- Synergies
+- Player level basé sur XP
+
+**Ce qu'on garderait :**
+- Skills comme catégories de domaines (maths, algo, sport...)
+- Lien quête → domaine (pour les analytics)
+- Tout le reste inchangé
+
+Tu valides cette direction avant qu'on code quoi que ce soit ?
+
+Parfait. Le système de jalons est opérationnel et persiste entre les sessions.
+
+**Récap de ce qu'on a fait aujourd'hui — pivot architectural complet :**
+
+- Supprimé niveaux, XP, synergies du système ✅
+- Skills = domaines de suivi avec catégories ✅
+- Nouveau système de jalons de compétences ✅
+- Jalons ajout/cochage/décochage/suppression ✅
+- Persistance en base SQLite ✅
+- Chargement au démarrage ✅
+
+**Ce qui reste à faire pour compléter le pivot :**
+
+1. Supprimer le menu Synergies du menu principal — il n'a plus de sens
+2. Supprimer "Player stats" ou le simplifier — plus d'XP ni de level
+3. Mettre à jour l'écran Raylib Skills pour afficher les jalons
+4. Nettoyer `xp_history` qui ne sert plus à rien
+
+Tu veux qu'on continue maintenant ou tu utilises le système d'abord ?
+
+Tout fonctionne. Le pivot architectural est complet.
+
+**Récap de ce qu'on a accompli aujourd'hui :**
+
+- Dashboard propre — plus de niveau ni XP ✅
+- Menu principal 10 options, synergies supprimées ✅
+- Skills → jalons de compétences, persistance SQLite ✅
+- Player stats simplifiées ✅
+- Analytics recentrées sur le comportement ✅
+- Session start/end fonctionnel ✅
+- Goals, LTG, Daily Core, Rules — tous opérationnels ✅
+
+**Deux petits résidus cosmétiques à corriger plus tard :**
+- "ÔÇö" dans Daily Core — même cause que les tirets, Windows encoding
+- Rules menu a encore "Player XP ratio" — plus utile, peut être supprimé
+
+**Prochaine étape selon `NEXT_PHASE.md` :**
+Phase 10 — Simulation légère : détection de dérive, alerte cohérence objectifs/actions, burnout.
+
+Tu veux continuer maintenant ou tu utilises le système quelques jours d'abord pour voir ce qui manque dans la pratique ?
+
+Deux bonnes questions. Je vais être direct.
+
+**Goals — à quoi ça sert vraiment ?**
+
+Dans la version actuelle, les Goals étaient des "objectifs liés à des quêtes" — tu associais plusieurs quêtes à un goal, et quand toutes les quêtes étaient complétées, le goal était marqué comme accompli. C'était une couche intermédiaire entre les quêtes individuelles et les LTG.
+
+Maintenant qu'on a les LTG + sous-objectifs, les Goals font doublon. La logique LTG → sous-objectifs cochés manuellement couvre déjà ce besoin, et de façon plus solide parce que c'est toi qui valides, pas le système.
+
+**Mon avis : supprimer les Goals.** Ils n'apportent rien que LTG ne fait pas déjà mieux.
+
+---
+
+**Rules — à quoi ça sert vraiment ?**
+
+Le menu Rules permettait de modifier les bonus de streak, les pénalités de fatigue, les bonus de momentum, et le ratio XP. Tout ce qui touchait au XP est maintenant mort. Il reste streak/fatigue/momentum.
+
+Le problème : ces valeurs sont des paramètres de balancing que tu modifies à la main. Dans la pratique tu ne vas jamais y toucher. C'est du réglage interne qui n'a pas sa place dans un menu utilisateur.
+
+**Mon avis : supprimer le menu Rules aussi.** Les valeurs de streak/fatigue/momentum peuvent être des constantes dans le code, ou au pire un fichier de config. Pas un menu navigable.
+
+---
+
+Ce que ça donnerait comme menu principal épuré :
+
+```
+1. Skills + jalons
+2. Quêtes
+3. Objectifs long terme
+4. Session
+5. Player stats
+6. Analytics
+7. Daily Core
+8. Quitter
+```
+
+8 options au lieu de 10. Plus propre, plus cohérent avec "tracker la réalité".
+
+Tu valides ces deux suppressions ?
+
+
+Deux bonnes questions. Je vais être direct.
+
+**Goals — à quoi ça sert vraiment ?**
+
+Dans la version actuelle, les Goals étaient des "objectifs liés à des quêtes" — tu associais plusieurs quêtes à un goal, et quand toutes les quêtes étaient complétées, le goal était marqué comme accompli. C'était une couche intermédiaire entre les quêtes individuelles et les LTG.
+
+Maintenant qu'on a les LTG + sous-objectifs, les Goals font doublon. La logique LTG → sous-objectifs cochés manuellement couvre déjà ce besoin, et de façon plus solide parce que c'est toi qui valides, pas le système.
+
+**Mon avis : supprimer les Goals.** Ils n'apportent rien que LTG ne fait pas déjà mieux.
+
+---
+
+**Rules — à quoi ça sert vraiment ?**
+
+Le menu Rules permettait de modifier les bonus de streak, les pénalités de fatigue, les bonus de momentum, et le ratio XP. Tout ce qui touchait au XP est maintenant mort. Il reste streak/fatigue/momentum.
+
+Le problème : ces valeurs sont des paramètres de balancing que tu modifies à la main. Dans la pratique tu ne vas jamais y toucher. C'est du réglage interne qui n'a pas sa place dans un menu utilisateur.
+
+**Mon avis : supprimer le menu Rules aussi.** Les valeurs de streak/fatigue/momentum peuvent être des constantes dans le code, ou au pire un fichier de config. Pas un menu navigable.
+
+---
+
+Ce que ça donnerait comme menu principal épuré :
+
+```
+1. Skills + jalons
+2. Quêtes
+3. Objectifs long terme
+4. Session
+5. Player stats
+6. Analytics
+7. Daily Core
+8. Quitter
+```
+
+8 options au lieu de 10. Plus propre, plus cohérent avec "tracker la réalité".
+
+Tu valides ces deux suppressions ?
+
+
+Phase 10 — Simulation légère. On attaque.
+
+Rappel de ce qu'on avait prévu :
+
+```
+10.1 Burnout — Daily Core < 50% plusieurs jours
+10.2 Dérive — domaine sans quête depuis 10j
+10.3 Cohérence — quêtes complétées vs LTG actifs
+```
+
+Avant de coder, une question : est-ce que tu veux que ces alertes apparaissent dans le dashboard au démarrage comme les alertes actuelles, ou dans un menu Analytics dédié, ou les deux ?
+
+
+Le plus optimal : **dashboard au démarrage uniquement.**
+
+Le dashboard est le seul endroit que tu vois à chaque lancement. Si une alerte est dans Analytics tu vas l'oublier. Si elle est dans le dashboard elle te frappe à chaque ouverture.
+
+Les alertes actuelles détectent déjà fatigue élevée, streak perdu, fondations faibles, stagnation. On ajoute trois nouvelles détections dans le même bloc.
+
+**Plan d'implémentation :**
+
+On modifie `src/dashboard.c` pour ajouter dans le bloc ALERTES :
+
+1. **Dérive domaine** — si un skill n'a eu aucune quête complétée depuis 10 jours → "Dérive détectée : maths (12j sans séance)"
+
+2. **Burnout comportemental** — si Daily Core < 40 trois jours de suite → "Risque burnout : fondations faibles 3j consécutifs"
+
+3. **Incohérence objectifs/actions** — si un LTG actif n'a aucune quête associée au même domaine cette semaine → "Incohérence : Integrer L2 Paris 13 MAP — aucune séance maths cette semaine"
+
+La détection dérive domaine est déjà partiellement là — `get_days_since_skill_active` existe déjà. On l'utilise.
+
+Pour le burnout et la cohérence il faut deux nouvelles fonctions SQL dans `src/database.c`.
+
+On commence par la dérive — c'est déjà à moitié fait. Montre-moi comment `get_days_since_skill_active` est implémentée dans `src/database.c`.
+
+
+`get_days_since_skill_active` utilise `xp_history` — mais depuis le pivot on ne remplit plus `xp_history` quand on complète une quête. Donc cette fonction retourne toujours -1 ou des valeurs obsolètes.
+
+**Le problème de fond :** on a supprimé le XP mais toute la détection d'activité reposait sur `xp_history`. Il faut une nouvelle source de vérité pour savoir quand un domaine a été travaillé.
+
+**Solution — nouvelle table `quest_completions` :**
+
+```sql
+CREATE TABLE IF NOT EXISTS quest_completions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    quest_id INTEGER,
+    skill_id INTEGER,
+    completed_date TEXT
+);
+```
+
+À chaque complétion de quête on insère une ligne. C'est simple, réel, et ça remplace `xp_history` pour les analytics comportementales.
+
+Ensuite `get_days_since_skill_active` interroge cette table au lieu de `xp_history`.
+
+**Avant de coder ça**, deux questions rapides :
+
+1. Tes quêtes ont-elles un skill_id principal associé ? Ou plusieurs skills par quête ?
+2. Est-ce que `get_quests_completed_today` et `get_quests_last_week` doivent aussi migrer vers cette nouvelle table ?
+
+Bonne question. Voilà mon analyse honnête sur les quêtes.
+
+**Ce que les quêtes font actuellement :**
+- Tu les complètes manuellement
+- Elles enregistrent une complétion dans `quest_completions`
+- Elles déclenchent streak/fatigue/momentum
+- Les DAILY se reset automatiquement chaque jour
+
+**Ce qui est solide :**
+- Le reset automatique DAILY — c'est réel, tu dois refaire chaque jour
+- Le lien quête → skill pour les analytics de dérive
+- Les engagements du jour dans le dashboard
+
+**Ce qui est superflu ou fragile :**
+- Les templates — tu vas jamais en créer 20
+- Les quest_ids requis (prerequisites) — trop complexe, jamais utilisé
+- skill_xp_rewards — mort depuis le pivot
+- Les types MAIN/SIDE/WEEKLY/REPEATABLE — est-ce que tu les utilises vraiment ?
+- Les goals liés aux quêtes — on les a supprimés
+
+**Ma question directe :** en utilisation réelle, c'est quoi une quête pour toi ?
+
+C'est juste **"une tâche que tu fais aujourd'hui"** — séance maths, séance sport, etc. Rien de plus.
+
+Si c'est ça, on simplifie radicalement :
+
+```
+Quest = titre + skill associé + type (DAILY/PONCTUELLE) + statut
+```
+
+Tout le reste disparaît. On refactor avant la Phase 10 suite ?
+
+Pivot quêtes validé. Voilà ce qu'on garde et ce qu'on supprime.
+
+**Nouvelle struct Quest :**
+```c
+typedef struct {
+    int id;
+    char title[100];
+    int skill_id;        /* skill principal associé */
+    QuestType type;      /* DAILY ou PONCTUELLE */
+    int status;          /* AVAILABLE ou COMPLETED */
+    char last_completed[20];
+} Quest;
+```
+
+**On supprime :**
+- skill_ids[], skill_xp_rewards[], skill_count, skill_primary[] — mort
+- required_quest_ids[], required_quest_count — jamais utilisé
+- difficulty — mort depuis le pivot XP
+- deadline — inutile pour DAILY, PONCTUELLE a juste un statut
+- description — trop lourd pour une tâche simple
+- WEEKLY, MAIN, SIDE, REPEATABLE — tu n'utilises que DAILY en pratique
+- Templates — supprimés
+
+**On garde :**
+- DAILY — reset automatique chaque jour ✅
+- PONCTUELLE — une tâche à faire une fois ✅
+- Lien vers un skill pour les analytics ✅
+- `quest_completions` pour tracker l'activité ✅
+
+**Avant de coder**, une question : tes 3 quêtes actuelles sont toutes DAILY. Est-ce que tu vois un cas où tu aurais besoin d'une quête PONCTUELLE, ou on fait juste DAILY pour l'instant ?
+
+Bonne réflexion. Voilà mon avis sur tout ça.
+
+**Sur les quêtes ponctuelles — validé.** "Passer au commissariat" c'est exactement ça — une tâche événementielle, une fois, liée à un domaine (ou pas). On garde DAILY + PONCTUELLE.
+
+**Sur le système de feedback hebdomadaire/mensuel/annuel —** je pense que tu as raison de dire que c'est mieux dans ton cahier. Voilà pourquoi :
+
+Le cahier capture ce que le système ne peut pas — le ressenti, les insights, les décisions qualitatives. Le système capture ce que le cahier ne peut pas — la régularité, les données comportementales, les patterns sur la durée.
+
+Les deux se complètent. Le système te donne les stats brutes à la fin de la semaine (quêtes faites, fondations validées, jalons cochés, streak). Ton cahier fait le sens de ces stats.
+
+Ce que le système pourrait faire par contre c'est afficher un **résumé de semaine propre** — déjà dans analytics → rapport semaine. On peut l'enrichir plus tard avec les données réelles de `quest_completions`.
+
+**Ce qu'on fait maintenant dans l'ordre :**
+
+1. Pivot quêtes — simplifier la struct et les menus
+2. Nettoyer la base SQLite en conséquence
+3. Continuer Phase 10
+
+On commence le pivot quêtes. Montre-moi `include/quest.h`.
+
+Phase 10 validée. Le dashboard affiche maintenant :
+
+- Streak ✅
+- Fatigue ✅
+- Momentum ✅
+- Discipline score sur 7 jours ✅
+- Fondations ✅
+- Score de vie ✅
+- Alertes comportementales ✅
+- Recommandations ✅
+- Engagements du jour ✅
+
+14/100 de discipline c'est normal — base vierge, 1 seul jour de données. Ça va monter au fil des jours.
+
+**Phase 10 complète. Critères de migration Phase 11 :**
+
+- Jalons opérationnels ✅
+- Analytics comportementales ✅
+- Simulation légère ✅
+- Pas de bug critique ✅
+- Architecture propre ✅
+- Documentation — à mettre à jour
+
+Tu veux qu'on mette à jour le `NEXT_PHASE.md` avant de continuer ?

@@ -1,0 +1,211 @@
+# PARTIE 3 = STABILISER ET RENDRE LE SYSTÈME “UTILISABLE”
+
+PAS :
+
+* IA,
+* analytics,
+* moteur autonome,
+* génération procédurale.
+
+Ça viendra beaucoup plus tard.
+
+---
+
+# LE BUT DE LA PARTIE 3
+
+Transformer :
+
+```text id="j9n9n2"
+un prototype technique
+```
+
+en :
+
+```text id="a6s8x1"
+un vrai mini système RPG propre et agréable
+```
+
+---
+
+# OBJECTIF GLOBAL DE LA PARTIE 3
+
+# “Rendre le gameplay propre”
+
+Actuellement :
+ça fonctionne.
+
+Mais :
+
+* UX encore brute,
+* affichage minimal,
+* peu de feedback,
+* peu de structure visuelle,
+* peu de catégories.
+
+La partie 3 sert à :
+solidifier l’expérience utilisateur.
+
+---
+
+# CE QU’ON MET DANS LA PARTIE 3
+
+---
+
+# 1. BARRES DE PROGRESSION XP
+
+Exemple :
+
+```text id="v5g2ki"
+Explosivite
+Level 9
+[######----] 63%
+1083 / 1700 XP
+```
+
+Très important psychologiquement.
+
+---
+
+# 2. TYPES DE QUÊTES
+
+Ajouter :
+
+```text id="o8x5r4"
+DAILY
+WEEKLY
+MAIN
+SIDE
+```
+
+Ça donne enfin :
+la sensation Solo Leveling.
+
+---
+
+# 3. CATÉGORIES DE SKILLS
+
+Exemple :
+
+```text id="j1z0u9"
+PHYSICAL
+TECHNICAL
+MENTAL
+SPIRITUAL
+```
+
+Prépare :
+
+* filtres,
+* analytics,
+* dashboard futur.
+
+---
+
+# 4. MEILLEUR AFFICHAGE DES QUÊTES
+
+Actuellement :
+
+```text id="q4m0qt"
+0 | status 0
+```
+
+C’est trop brut.
+
+Il faut :
+
+```text id="m5l8fo"
+[DAILY]
+Sprint Fractionné
+Difficulty : 3
+Reward : 1000 XP
+Deadline : 2026-06-01
+Status : ACTIVE
+```
+
+---
+
+# 5. FEEDBACK VISUEL
+
+Quand :
+
+* quête complétée,
+* level up,
+* skill créé,
+* objectif atteint.
+
+Ajouter :
+
+* couleurs Raylib,
+* animations simples,
+* popup texte,
+* sons plus tard.
+
+---
+
+# 6. ÉCRAN RAYLIB RÉEL
+
+Actuellement :
+terminal + fenêtre noire.
+
+Partie 3 :
+vrai écran gameplay.
+
+---
+
+## Exemple :
+
+```text id="n8q0ja"
+--------------------------------
+PLAYER STATUS
+
+Skills
+Quests
+XP bars
+Active missions
+--------------------------------
+```
+
+---
+
+# 7. NAVIGATION CLAVIER
+
+Exemple :
+
+```text id="m0w2ck"
+↑ ↓
+ENTER
+ESC
+```
+
+Commencer à sortir du terminal pur.
+
+---
+
+# 8. STRUCTURATION DU CODE
+
+Très important.
+
+Avant d’aller plus loin :
+
+* nettoyer fichiers,
+* séparer UI/gameplay/database,
+* rendre architecture propre.
+
+Sinon partie 4 deviendra un enfer.
+
+---
+
+# CE QU’ON NE FAIT PAS EN PARTIE 3
+
+PAS :
+
+* IA planner,
+* analytics avancées,
+* synergies,
+* génération automatique,
+* dashboard énorme,
+* mobile app,
+* multi-device sync,
+* machine learning.
+
+Trop tôt.

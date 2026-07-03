@@ -1,0 +1,199 @@
+# LEVELUP — CURRENT STATE
+> Dernière mise à jour : Juin 2026
+
+---
+
+## IDENTITÉ DU PROJET
+
+> "Un moteur de progression personnelle RPGisé avec systèmes adaptatifs légers."
+
+Direction : **tracker gamifié vivant**
+- Simple pour l'utilisateur
+- Intelligent sous le capot
+- Ancré dans la réalité quotidienne
+
+---
+
+## STACK TECHNIQUE
+
+- Langage : C
+- Base de données : SQLite
+- UI terminal : stdio
+- UI graphique : Raylib
+- Plateforme actuelle : Windows (MinGW)
+- Migration prévue : Python ou C++ — UI cross-platform (desktop + mobile)
+
+---
+
+## ARCHITECTURE ACTUELLE
+
+```
+levelup/
+├── include/          headers (.h)
+├── src/              sources (.c)
+├── lib/              libraylib.a, raylib.dll
+└── skills.db         base SQLite
+```
+
+### Fichiers principaux
+
+| Fichier | Rôle |
+|---|---|
+| main.c | Point d'entrée, init, chargement DB |
+| engine.c | Boucle principale terminal |
+| game.h/c | GameState — état global |
+| database.h/c | Toutes les opérations SQLite |
+| gameplay.c | Création skills/quêtes, XP |
+| dashboard.c | Affichage terminal dashboard |
+| window.c | Boucle Raylib, tous les écrans |
+| daily_core.h/c | Système fondations quotidiennes |
+| daily_core_system.h/c | Menus + DB fondations |
+| analytics.h/c | Timeline, build_timeline, écran Raylib |
+| recommendation.c | Recommandations + heuristics adaptatives |
+| xp_system.c | Calcul XP, rewards, synergies |
+| quest_system.c | Reset, unlock, fail quêtes |
+| life_score.c | Score de vie par catégorie |
+| profiling_system.c | Profil joueur dominant |
+| projection.c | Projection progression skills |
+| session.c | Sessions de travail |
+| ltg_system.c | Objectifs long terme |
+| synergy_system.c | Synergies entre skills |
+
+---
+
+## SYSTÈMES IMPLÉMENTÉS
+
+### ✅ Core Gameplay
+- Skills avec XP, levels, catégories (ACADEMIQUE, PROJET, PERSO, HUMAIN)
+- Quêtes (DAILY, WEEKLY, MAIN, SIDE, REPEATABLE)
+- Complétion quêtes avec rewards XP
+- Player level (XP global)
+- Streak — cassé si inactivité > 24h
+- Fatigue et momentum — impact sur XP
+- Sessions de travail avec rapport
+- Templates de quêtes (maths, algo, sport, code, EBM)
+
+### ✅ Daily Core System
+- Fondations quotidiennes typées (SANTE, MENTAL, SPIRITUEL, TRAVAIL, SOCIAL)
+- Poids par fondation
+- Score journée 0-100
+- Journée validée si score >= 80
+- Impact sur fatigue/momentum
+- Reset automatique au nouveau jour (comparaison last_done vs today)
+- Intégré dans dashboard terminal et Raylib
+
+### ✅ Analytics
+- Historique XP (table xp_history)
+- Timeline 7 derniers jours
+- Skill dominant via xp_history
+- XP aujourd'hui / cette semaine
+- Quêtes complétées aujourd'hui
+- Profil joueur (DOMINANCE SYSTEMES, MATH, EQUILIBRE, IRREGULIER)
+- Score de vie global (pondéré par catégorie)
+- Projection progression skills
+- Rapport semaine
+- Écran Analytics dans Raylib avec graphique barres
+
+### ✅ Systèmes adaptatifs
+- Recommandations intelligentes scorées
+- Boost skills inactifs (7j → +30, 14j → +50)
+- Pénalité fatigue adaptative (>=60 → -5/diff, >=80 → -10/diff)
+- Boost quêtes faciles si streak <= 1
+- Goal engine — boost quêtes liées à un goal IN_PROGRESS (+40)
+- Synergies entre skills (source niveau >= 3 → bonus XP target)
+
+### ✅ Objectifs
+- Goals (groupes de quêtes avec XP bonus)
+- Objectifs long terme (skill → niveau cible → deadline)
+- Statut LTG : EN_AVANCE, DANS_LES_TEMPS, EN_RETARD, COMPLETE
+- Alerte goal proche de complétion (>= 80% des quêtes faites)
+
+### ✅ Raylib HUD
+- 6 écrans navigables clavier [0-5]
+- [0] Dashboard — profil, skills, engagements, alertes, historique, LTG, Daily Core
+- [1] Skills — liste avec barres XP par catégorie
+- [2] Quêtes — toutes quêtes avec statut/type/difficulté
+- [3] Daily Core — fondations avec barre contribution
+- [4] Objectifs — LTG avec barres progression
+- [5] Analytics — timeline 7j avec graphique barres
+
+---
+
+## BASE DE DONNÉES — TABLES
+
+| Table | Contenu |
+|---|---|
+| skills | id, name, level, xp, category |
+| quests | id, title, description, skill_ids, skill_xp_rewards, skill_count, difficulty, required_quest_ids, status, deadline, type, skill_primary, last_completed_time |
+| player | id, level, current_xp, total_xp, completed_quests, streak, fatigue, momentum |
+| rules | streak_bonus, fatigue_penalty, momentum_bonus, player_xp_ratio |
+| time_system | current_day, current_week, current_month, total_days_played |
+| xp_history | id, skill_id, quest_id, xp_amount, timestamp |
+| goals | id, title, description, quest_ids, quest_count, xp_bonus, status |
+| synergies | id, source_skill_id, target_skill_id, bonus_ratio, description |
+| long_term_goals | id, title, skill_id, target_level, deadline, status |
+| foundations | id, title, type, weight, status, last_done |
+
+---
+
+## DONNÉES RÉELLES EN BASE (Juin 2026)
+
+### Skills
+- maths (ACADEMIQUE) — Nv 4
+- algorithmique (ACADEMIQUE) — Nv 1
+- architecture ordinateur (ACADEMIQUE) — Nv 0
+- probabilites statistiques (ACADEMIQUE) — Nv 0
+- c (PROJET) — Nv 0
+- levelup (PROJET) — Nv 0
+- calisthenics (PERSO) — Nv 0
+- dioula (PERSO) — Nv 0
+- communication (HUMAIN) — Nv 0
+- discipline (HUMAIN) — Nv 0
+
+### Quêtes actives
+- Seance maths UPJV (DAILY, D3) — maths + algorithmique
+- Seance algo UPJV (DAILY, D3) — algorithmique + c
+- Seance sport (DAILY, D2) — calisthenics + discipline
+
+### Fondations Daily Core
+- Fajr, Dhuhr, Asr, Maghrib, Isha (SPIRITUEL, poids 10)
+- Hydratation (SANTE, poids 7)
+- Sommeil 7h+ (SANTE, poids 8)
+- Sport/mouvement (SANTE, poids 7)
+- 2h deep work minimum (TRAVAIL, poids 9)
+- lecture 20min (MENTAL, poids 5)
+
+---
+
+## BUGS CONNUS
+
+| Bug | Statut | Impact |
+|---|---|---|
+| Accents cassés dans Raylib (é, è, à) | Non corrigé — migration | Cosmétique |
+| Chevauchement nav header Raylib | Non corrigé — migration | Cosmétique |
+| Barre graphique analytics dépasse | Non corrigé — migration | Cosmétique |
+| Historique XP affiche "?" si skill_id obsolète | Se résorbe naturellement | Mineur |
+| LEVEL UP affiché 2x (corrigé) | Corrigé | — |
+| Catégorie skill non sauvegardée à la création (corrigé) | Corrigé | — |
+| Reset fondations au nouveau jour (corrigé) | Corrigé | — |
+
+---
+
+## LIMITES ACTUELLES
+
+- Event system existe mais passif — pas encore event-driven
+- Pas de simulation comportementale (dérive, burnout)
+- Pas de génération dynamique de quêtes
+- Raylib cosmétique non finalisé — prévu à la migration
+- Pas de heatmap hebdomadaire
+- Architecture pas encore parfaitement séparée (logique/UI encore mélangée dans certains fichiers)
+
+---
+
+## MÉTRIQUES PROJET
+
+- Fichiers .c : ~30
+- Fichiers .h : ~25
+- Tables SQLite : 10
+- Lignes de code estimées : ~5000+
+- Durée développement : Partie 1-8 sur plusieurs mois

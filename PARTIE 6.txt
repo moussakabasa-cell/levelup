@@ -1,0 +1,909 @@
+PARTIE 6 
+
+Partie 6 — COMPAGNON DE VIE
+
+On attaque par ce qui a le plus d'impact immédiat.
+
+**Plan Partie 6 :**
+
+- AXE 1 — Dashboard au boot
+- AXE 2 — Recommandation de quêtes intelligente
+- AXE 3 — Alertes de vie (stagnation, fatigue, inactivité skill)
+- AXE 4 — Quêtes liées à projets réels (templates)
+- AXE 5 — Rapport hebdomadaire
+
+On commence par AXE 1 — Dashboard au boot.
+
+Au lieu de tomber directement sur le menu, tu vois ça :
+
+```
+========== LEVELUP ==========
+Joueur        : niveau 11
+Streak        : 12 jours
+XP aujourd'hui: 1434
+Fatigue       : 60 / 100
+Profil        : EQUILIBRE
+Skill dominant: c
+
+ALERTES :
+- Fatigue elevee (60)
+- Skill inactif : physique (7 jours)
+
+Appuie sur Entree pour continuer...
+==============================
+```
+
+**ÉTAPE 1 — Créer `dashboard.h`**
+
+```c
+#ifndef DASHBOARD_H
+#define DASHBOARD_H
+
+#include "game.h"
+#include "sqlite3.h"
+
+void display_dashboard(
+    GameState *game,
+    sqlite3 *db
+);
+
+#endif
+```
+
+**ÉTAPE 2 — Créer `dashboard.c`**
+
+```c
+#include "../include/dashboard.h"
+#include "../include/profiling_system.h"
+#include "../include/database.h"
+#include <stdio.h>
+#include <string.h>
+
+void display_dashboard(
+    GameState *game,
+    sqlite3 *db
+)
+{
+    printf("\n========== LEVELUP ==========\n");
+
+    printf(
+        "Joueur        : niveau %d\n",
+        game->player.level
+    );
+
+    printf(
+        "Streak        : %d jours\n",
+        game->player.streak
+    );
+
+    int xp_today = get_xp_today(db);
+
+    printf(
+        "XP aujourd'hui: %d\n",
+        xp_today
+    );
+
+    printf(
+        "Fatigue       : %d / 100\n",
+        game->player.fatigue
+    );
+
+    PlayerProfile profile =
+        generate_player_profile(game, db);
+
+    printf(
+        "Profil        : %s\n",
+        profile_type_to_string(profile.type)
+    );
+
+    printf(
+        "Skill dominant: %s\n",
+        profile.dominant_skill[0]
+            ? profile.dominant_skill
+            : "aucun"
+    );
+
+    // alertes
+    int has_alert = 0;
+
+    if (game->player.fatigue >= 60)
+    {
+        if (!has_alert)
+        {
+            printf("\nALERTES :\n");
+            has_alert = 1;
+        }
+
+        printf(
+            "- Fatigue elevee (%d)\n",
+            game->player.fatigue
+        );
+    }
+
+    if (profile.stagnation_detected)
+    {
+        if (!has_alert)
+        {
+            printf("\nALERTES :\n");
+            has_alert = 1;
+        }
+
+        printf(
+            "- Stagnation detectee sur %s\n",
+            profile.dominant_skill
+        );
+    }
+
+    if (game->player.streak == 0)
+    {
+        if (!has_alert)
+        {
+            printf("\nALERTES :\n");
+            has_alert = 1;
+        }
+
+        printf("- Streak perdu. Reprends aujourd'hui.\n");
+    }
+
+    printf("==============================\n");
+
+    printf("Appuie sur Entree pour continuer...");
+
+    getchar();
+}
+```
+
+**ÉTAPE 3 — Brancher dans `engine.c`**
+
+Ajoute en haut :
+```c
+#include "dashboard.h"
+```
+
+Dans `run_engine()`, juste avant le `while (running)` :
+```c
+display_dashboard(game, db);
+```
+
+**ÉTAPE 4 — Makefile**
+```
+src/dashboard.c \
+```
+
+Compile et dis-moi.
+
+✅ AXE 1 validé.
+
+Dashboard propre au boot. Fatigue détectée, profil affiché, skill dominant correct.
+
+On attaque AXE 2 — Recommandation de quêtes intelligente ?
+
+Le moteur regardera ton profil + fatigue + skills les moins actifs et te suggérera les 3 quêtes les plus adaptées à faire aujourd'hui.
+
+
+AXE 2 — RECOMMANDATION DE QUÊTES
+
+**ÉTAPE 1 — `recommendation.h`**
+
+```c
+#ifndef RECOMMENDATION_H
+#define RECOMMENDATION_H
+
+#include "game.h"
+#include "sqlite3.h"
+
+void recommend_quests(
+    GameState *game,
+    sqlite3 *db
+);
+
+#endif
+```
+
+**ÉTAPE 2 — `recommendation.c`**
+
+```c
+#include "../include/recommendation.h"
+#include "../include/profiling_system.h"
+#include "../include/database.h"
+#include <stdio.h>
+#include <string.h>
+
+void recommend_quests(
+    GameState *game,
+    sqlite3 *db
+)
+{
+    printf("\n=== QUETES RECOMMANDEES ===\n");
+
+    if (game->quest_count == 0)
+    {
+        printf("Aucune quete disponible.\n");
+        return;
+    }
+
+    PlayerProfile profile =
+        generate_player_profile(game, db);
+
+    // score pour chaque quete
+    int scores[100] = {0};
+
+    for (int i = 0; i < game->quest_count; i++)
+    {
+        // ignore quetes non disponibles
+        if (game->quests[i].status != QUEST_AVAILABLE)
+        {
+            scores[i] = -1;
+            continue;
+        }
+
+        int score = 0;
+
+        // favorise difficulte adaptee
+        // au niveau du joueur
+        int expected_level =
+            game->quests[i].difficulty * 3;
+
+        int player_level = game->player.level;
+
+        int delta = player_level - expected_level;
+
+        if (delta >= -2 && delta <= 2)
+        {
+            score += 30;
+        }
+        else if (delta < -2)
+        {
+            score += 10;
+        }
+
+        // favorise quetes sur skills
+        // les moins actifs
+        int skill_ids[50];
+        int xp_totals[50];
+
+        int count = get_xp_per_skill(
+            db,
+            skill_ids,
+            xp_totals,
+            50
+        );
+
+        for (int j = 0; j < game->quests[i].skill_count; j++)
+        {
+            int sid = game->quests[i].skill_ids[j];
+            int found = 0;
+
+            for (int k = 0; k < count; k++)
+            {
+                if (skill_ids[k] == sid)
+                {
+                    found = 1;
+                    // moins d'xp = plus prioritaire
+                    if (xp_totals[k] < 1000)
+                        score += 20;
+                    else if (xp_totals[k] < 5000)
+                        score += 10;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                // skill jamais travaille = priorite max
+                score += 40;
+            }
+        }
+
+        // penalise si fatigue haute
+        if (game->player.fatigue >= 60)
+        {
+            score -= game->quests[i].difficulty * 5;
+        }
+
+        scores[i] = score;
+    }
+
+    // affiche top 3
+    int shown = 0;
+
+    for (int n = 0; n < 3 && shown < 3; n++)
+    {
+        int best = -1;
+        int best_score = -1;
+
+        for (int i = 0; i < game->quest_count; i++)
+        {
+            if (scores[i] > best_score)
+            {
+                best_score = scores[i];
+                best = i;
+            }
+        }
+
+        if (best == -1 || best_score <= 0)
+        {
+            break;
+        }
+
+        printf(
+            "%d. %s (score %d)\n",
+            shown + 1,
+            game->quests[best].title,
+            best_score
+        );
+
+        scores[best] = -1;
+        shown++;
+    }
+
+    if (shown == 0)
+    {
+        printf("Aucune recommandation possible.\n");
+    }
+}
+```
+
+**ÉTAPE 3 — Brancher dans Analytics**
+
+Dans `menu.c`, dans `display_analytics_menu()`, ajoute avant Return :
+
+```c
+printf("8. Recommandations\n");
+printf("9. Return\n");
+```
+
+Et retire l'ancien `8. Return`.
+
+Dans `menu_handlers.c`, remplace `case 8` Return par :
+
+```c
+case 8:
+{
+    recommend_quests(game, db);
+    break;
+}
+
+case 9:
+{
+    printf("Retour menu principal...\n");
+    break;
+}
+```
+
+Mets à jour le while :
+```c
+while (choice != 9)
+```
+
+Ajoute en haut de `menu_handlers.c` :
+```c
+#include "../include/recommendation.h"
+```
+
+**ÉTAPE 4 — Dashboard**
+
+Dans `dashboard.c`, après les alertes, ajoute :
+
+```c
+#include "../include/recommendation.h"
+```
+
+Et dans `display_dashboard()`, avant `getchar()` :
+
+```c
+recommend_quests(game, db);
+```
+
+**ÉTAPE 5 — Makefile**
+```
+src/recommendation.c \
+```
+
+Compile et dis-moi.
+
+AXE 4 — TEMPLATES DE QUÊTES
+
+L'objectif : au lieu de tout saisir manuellement, tu choisis un template et le moteur crée la quête automatiquement.
+
+```
+=== TEMPLATES ===
+1. Template UPJV — Seance de maths
+2. Template UPJV — Seance d'algo
+3. Template EBM — Entrainement U13
+4. Template Projet — Session code
+5. Template Perso — Sport
+6. Quete manuelle
+```
+
+**ÉTAPE 1 — `quest_template.h`**
+
+```c
+#ifndef QUEST_TEMPLATE_H
+#define QUEST_TEMPLATE_H
+
+#include "game.h"
+#include "sqlite3.h"
+
+void handle_template_menu(
+    GameState *game,
+    sqlite3 *db
+);
+
+#endif
+```
+
+**ÉTAPE 2 — `quest_template.c`**
+
+```c
+#include "../include/quest_template.h"
+#include "../include/gameplay.h"
+#include "../include/database.h"
+#include "../include/quest.h"
+#include <stdio.h>
+#include <string.h>
+
+typedef struct
+{
+    char title[100];
+    char description[255];
+    int skill_ids[3];
+    int skill_xp[3];
+    int skill_primary[3];
+    int skill_count;
+    int difficulty;
+    char type[20];
+    char deadline[20];
+
+} QuestTemplate;
+
+static void apply_template(
+    GameState *game,
+    sqlite3 *db,
+    QuestTemplate *t
+)
+{
+    if (game->quest_count >= 100)
+    {
+        printf("Limite de quetes atteinte.\n");
+        return;
+    }
+
+    int required_ids[1] = {0};
+
+    game->quests[game->quest_count] =
+        create_quest(
+            game->quest_count + 1,
+            t->title,
+            t->description,
+            t->skill_ids,
+            t->skill_xp,
+            t->skill_count,
+            t->difficulty,
+            t->deadline,
+            t->type,
+            required_ids,
+            0,
+            t->skill_primary
+        );
+
+    save_quest(
+        db,
+        game->quests[game->quest_count]
+    );
+
+    game->quest_count++;
+
+    printf("Quete creee depuis template !\n");
+}
+
+static int find_skill_id(
+    GameState *game,
+    const char *name
+)
+{
+    for (int i = 0; i < game->skill_count; i++)
+    {
+        if (strcmp(game->skills[i].name, name) == 0)
+        {
+            return game->skills[i].id;
+        }
+    }
+    return -1;
+}
+
+void handle_template_menu(
+    GameState *game,
+    sqlite3 *db
+)
+{
+    printf("\n=== TEMPLATES ===\n");
+    printf("1. UPJV — Seance de maths\n");
+    printf("2. UPJV — Seance d'algo\n");
+    printf("3. EBM  — Entrainement U13\n");
+    printf("4. Projet — Session code\n");
+    printf("5. Perso — Sport\n");
+    printf("6. Retour\n");
+    printf("Choice: ");
+
+    int choice;
+    if (scanf("%d", &choice) != 1)
+    {
+        while (getchar() != '\n');
+        return;
+    }
+
+    printf("Deadline (YYYY-MM-DD) : ");
+    char deadline[20];
+    scanf("%s", deadline);
+
+    QuestTemplate t;
+    memset(&t, 0, sizeof(t));
+    strcpy(t.deadline, deadline);
+
+    int id1, id2;
+
+    switch (choice)
+    {
+        case 1:
+        {
+            strcpy(t.title, "Seance maths UPJV");
+            strcpy(t.description, "Travail sur les maths L1");
+            id1 = find_skill_id(game, "maths");
+            id2 = find_skill_id(game, "resolution de problèmes");
+            if (id1 == -1 || id2 == -1)
+            {
+                printf("Skills maths/resolution introuvables.\n");
+                return;
+            }
+            t.skill_ids[0] = id1;
+            t.skill_xp[0] = 300;
+            t.skill_primary[0] = 1;
+            t.skill_ids[1] = id2;
+            t.skill_xp[1] = 150;
+            t.skill_primary[1] = 0;
+            t.skill_count = 2;
+            t.difficulty = 3;
+            strcpy(t.type, "DAILY");
+            break;
+        }
+
+        case 2:
+        {
+            strcpy(t.title, "Seance algo UPJV");
+            strcpy(t.description, "Travail sur algorithmique L1");
+            id1 = find_skill_id(game, "algorithmique");
+            id2 = find_skill_id(game, "c");
+            if (id1 == -1 || id2 == -1)
+            {
+                printf("Skills algo/c introuvables.\n");
+                return;
+            }
+            t.skill_ids[0] = id1;
+            t.skill_xp[0] = 300;
+            t.skill_primary[0] = 1;
+            t.skill_ids[1] = id2;
+            t.skill_xp[1] = 150;
+            t.skill_primary[1] = 0;
+            t.skill_count = 2;
+            t.difficulty = 3;
+            strcpy(t.type, "DAILY");
+            break;
+        }
+
+        case 3:
+        {
+            strcpy(t.title, "Entrainement U13 EBM");
+            strcpy(t.description, "Coaching seance EBM");
+            id1 = find_skill_id(game, "communication");
+            id2 = find_skill_id(game, "discipline");
+            if (id1 == -1 || id2 == -1)
+            {
+                printf("Skills communication/discipline introuvables.\n");
+                return;
+            }
+            t.skill_ids[0] = id1;
+            t.skill_xp[0] = 250;
+            t.skill_primary[0] = 1;
+            t.skill_ids[1] = id2;
+            t.skill_xp[1] = 100;
+            t.skill_primary[1] = 0;
+            t.skill_count = 2;
+            t.difficulty = 2;
+            strcpy(t.type, "WEEKLY");
+            break;
+        }
+
+        case 4:
+        {
+            strcpy(t.title, "Session code projet");
+            strcpy(t.description, "Avancement projet dev");
+            id1 = find_skill_id(game, "c");
+            id2 = find_skill_id(game, "architecte logicielle");
+            if (id1 == -1 || id2 == -1)
+            {
+                printf("Skills c/architecture introuvables.\n");
+                return;
+            }
+            t.skill_ids[0] = id1;
+            t.skill_xp[0] = 400;
+            t.skill_primary[0] = 1;
+            t.skill_ids[1] = id2;
+            t.skill_xp[1] = 200;
+            t.skill_primary[1] = 0;
+            t.skill_count = 2;
+            t.difficulty = 3;
+            strcpy(t.type, "REPEATABLE");
+            break;
+        }
+
+        case 5:
+        {
+            strcpy(t.title, "Seance sport");
+            strcpy(t.description, "Sport et discipline physique");
+            id1 = find_skill_id(game, "sport");
+            id2 = find_skill_id(game, "discipline");
+            if (id1 == -1 || id2 == -1)
+            {
+                printf("Skills sport/discipline introuvables.\n");
+                return;
+            }
+            t.skill_ids[0] = id1;
+            t.skill_xp[0] = 200;
+            t.skill_primary[0] = 1;
+            t.skill_ids[1] = id2;
+            t.skill_xp[1] = 100;
+            t.skill_primary[1] = 0;
+            t.skill_count = 2;
+            t.difficulty = 2;
+            strcpy(t.type, "DAILY");
+            break;
+        }
+
+        case 6:
+        {
+            return;
+        }
+
+        default:
+        {
+            printf("Choix invalide.\n");
+            return;
+        }
+    }
+
+    apply_template(game, db, &t);
+}
+```
+
+**ÉTAPE 3 — Brancher dans `menu_handlers.c`**
+
+Dans `handle_quest_menu()`, remplace `case 1` :
+
+```c
+case 1:
+{
+    printf("\n1. Quete manuelle\n2. Template\nChoix : ");
+    int mode;
+    scanf("%d", &mode);
+    if (mode == 2)
+        handle_template_menu(game, db);
+    else
+        create_new_quest(game, db);
+    break;
+}
+```
+
+Ajoute en haut :
+```c
+#include "../include/quest_template.h"
+```
+
+**ÉTAPE 4 — Makefile**
+```
+src/quest_template.c \
+```
+
+Compile et dis-moi.
+
+
+Choice: 1
+1. Quete manuelle
+2. Template
+Choix : 2
+=== TEMPLATES ===
+1. UPJV ÔÇö Seance de maths
+2. UPJV ÔÇö Seance d'algo
+3. EBM  ÔÇö Entrainement U13
+4. Projet ÔÇö Session code
+5. Perso ÔÇö Sport
+6. Retour
+Choice: 1
+Deadline (YYYY-MM-DD) : 2029-01-01
+Quest sauvegardee.
+Quete creee depuis template !
+=== QUEST MENU ===
+1. Create new quest
+2. Complete quest
+3. Delete quest
+4. Reset daily quests
+5. Reset weekly quests
+6. Display quests
+7. Return
+Choice:
+
+✅ AXE 4 validé — template UPJV Maths créé automatiquement.
+
+On attaque AXE 5 — Rapport hebdomadaire ?
+
+AXE 5 — RAPPORT HEBDOMADAIRE
+
+Au boot chaque lundi, ou sur demande dans Analytics, tu vois :
+
+```
+=== RAPPORT SEMAINE ===
+XP total        : 12450
+Quetes faites   : 8
+Skill dominant  : c
+Meilleur jour   : lundi
+Streak max      : 7
+Fatigue moyenne : 45
+=======================
+```
+
+**ÉTAPE 1 — `database.h`**, ajoute :
+
+```c
+int get_xp_last_week(sqlite3 *db);
+int get_quests_last_week(sqlite3 *db);
+```
+
+**ÉTAPE 2 — `database.c`**, ajoute :
+
+```c
+int get_xp_last_week(sqlite3 *db)
+{
+    const char *sql =
+        "SELECT SUM(xp_amount) "
+        "FROM xp_history "
+        "WHERE timestamp >= date('now', '-7 days');";
+
+    sqlite3_stmt *stmt;
+    int total = 0;
+
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK)
+        return 0;
+
+    if (sqlite3_step(stmt) == SQLITE_ROW)
+        total = sqlite3_column_int(stmt, 0);
+
+    sqlite3_finalize(stmt);
+    return total;
+}
+
+int get_quests_last_week(sqlite3 *db)
+{
+    const char *sql =
+        "SELECT COUNT(DISTINCT quest_id) "
+        "FROM xp_history "
+        "WHERE timestamp >= date('now', '-7 days');";
+
+    sqlite3_stmt *stmt;
+    int count = 0;
+
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK)
+        return 0;
+
+    if (sqlite3_step(stmt) == SQLITE_ROW)
+        count = sqlite3_column_int(stmt, 0);
+
+    sqlite3_finalize(stmt);
+    return count;
+}
+```
+
+**ÉTAPE 3 — `dashboard.h`**, ajoute :
+
+```c
+void display_weekly_report(
+    GameState *game,
+    sqlite3 *db
+);
+```
+
+**ÉTAPE 4 — `dashboard.c`**, ajoute :
+
+```c
+void display_weekly_report(
+    GameState *game,
+    sqlite3 *db
+)
+{
+    printf("\n=== RAPPORT SEMAINE ===\n");
+
+    int xp_week = get_xp_last_week(db);
+    printf("XP total        : %d\n", xp_week);
+
+    int quests_week = get_quests_last_week(db);
+    printf("Quetes faites   : %d\n", quests_week);
+
+    PlayerProfile profile =
+        generate_player_profile(game, db);
+
+    printf(
+        "Skill dominant  : %s\n",
+        profile.dominant_skill[0]
+            ? profile.dominant_skill
+            : "aucun"
+    );
+
+    printf(
+        "Streak actuel   : %d\n",
+        game->player.streak
+    );
+
+    printf(
+        "Fatigue actuelle: %d\n",
+        game->player.fatigue
+    );
+
+    printf("=======================\n");
+}
+```
+
+**ÉTAPE 5 — Brancher dans Analytics**
+
+Dans `menu.c`, `display_analytics_menu()` :
+
+```c
+printf("9. Rapport semaine\n");
+printf("10. Return\n");
+```
+
+Retire l'ancien `9. Return`.
+
+Dans `menu_handlers.c`, remplace `case 9` Return par :
+
+```c
+case 9:
+{
+    display_weekly_report(game, db);
+    break;
+}
+
+case 10:
+{
+    printf("Retour menu principal...\n");
+    break;
+}
+```
+
+Mets à jour le while :
+```c
+while (choice != 10)
+```
+
+Ajoute en haut de `menu_handlers.c` si pas déjà :
+```c
+#include "../include/dashboard.h"
+```
+
+Compile et dis-moi.
+
+Deux choses :
+
+**1 — Il manque `8. Recommandations` dans le menu affiché** — ajoute-le dans `display_analytics_menu()` dans `menu.c`.
+
+**2 — Le rapport est vide** — normal, pas encore de quêtes complétées cette semaine.
+
+✅ AXE 5 validé quand même — le rapport tourne correctement.
+
+Récap Partie 6 :
+
+✅ AXE 1 — Dashboard au boot
+✅ AXE 2 — Recommandation de quêtes
+✅ AXE 3 — Alertes de vie
+✅ AXE 4 — Templates de quêtes
+✅ AXE 5 — Rapport hebdomadaire
+
+Le moteur est maintenant un vrai compagnon de vie. Quelle est la prochaine direction — Partie 7 ?
