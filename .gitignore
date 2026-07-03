@@ -1,0 +1,14 @@
+skills.db 
+levelup.exe 
+game.exe 
+sqlite3.exe 
+*.o 
+src/*.o 
+lib/ 
+"# PARTIE_3.md" 
+"LEVEL UP.md" 
+"LEVELUP PARTIE*.md" 
+"PARTIE*.md" 
+"PARTIE*.txt" 
+"*.txt" 
+"partuiie*.txt" 
